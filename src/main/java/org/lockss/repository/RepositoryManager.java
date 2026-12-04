@@ -615,14 +615,22 @@ public class RepositoryManager
    * sole confiured repo */
   public PlatformUtil.DF getRepositoryDF(String repoSpec) {
     try {
-      StorageInfo storageInfo = getStorageInfo(repoSpec);
-      log.trace("storageInfo = {}", storageInfo);
-
-      return PlatformUtil.DF.fromStorageInfo(storageInfo);
+      return fetchRepositoryDF(repoSpec);
     } catch (IOException ioe) {
       log.warn("Exception caught getting repositoryDF: " + ioe.getMessage());
       return new PlatformUtil.DF();
     }
+  }
+
+  /** Return the DF for the given repo spec.  Unlike {@link
+   * #getRepositoryDF(String)}, reports failure to the caller.
+   * @throws IOException if the repository can't supply it, <i>eg</i>,
+   * because it isn't ready */
+  public PlatformUtil.DF fetchRepositoryDF(String repoSpec)
+      throws IOException {
+    StorageInfo storageInfo = getStorageInfo(repoSpec);
+    log.trace("storageInfo = {}", storageInfo);
+    return PlatformUtil.DF.fromStorageInfo(storageInfo);
   }
 
   public Map<String,PlatformUtil.DF> getRepositoryDFMap() {

@@ -456,6 +456,14 @@ public interface ArtifactIndex extends LockssRepositorySubsystem, StorageInfoSou
      */
     AuSize auSize(String namespace, String auid) throws IOException;
 
+    /**
+     * Returns a boolean indicating whether this index is upgrading its persistent
+     * storage to a newer version, which may take a long time.
+     */
+    default boolean isUpgrading() {
+        return false;
+    }
+
     long DEFAULT_WAITREADY = 5000;
 
     default void waitReady(Deadline deadline) throws TimeoutException {

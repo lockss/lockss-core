@@ -405,7 +405,7 @@ public class AddContent extends LockssServlet {
         addJavaScript(page);
 
         if (!pluginMgr.areAusStarted()) {
-            page.add(ServletUtil.notStartedWarning());
+            page.add(ServletUtil.notStartedWarning(getLockssDaemon()));
         }
 
         // After resp.getWriter() has been called, throwing an exception will

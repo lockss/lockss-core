@@ -40,6 +40,7 @@ import org.lockss.state.ArchivalUnitStatus;
 import org.lockss.util.*;
 import org.lockss.util.os.*;
 import org.lockss.util.storage.*;
+import org.lockss.util.rest.exception.LockssRestHttpException;
 import org.lockss.util.rest.repo.util.ArtifactCache;
 import org.lockss.util.rest.repo.LockssRepository;
 import org.lockss.util.rest.repo.model.Artifact;
@@ -47,6 +48,7 @@ import org.lockss.util.rest.repo.model.ArtifactData;
 import org.lockss.util.rest.repo.model.AuSize;
 import org.lockss.util.rest.repo.model.RepositoryInfo;
 import org.lockss.util.rest.repo.RestLockssRepository;
+import org.springframework.http.HttpStatus;
 
 /**
  * Status tables for V2 LockssRepository: namespaces, auids, artifacts
@@ -95,6 +97,25 @@ public class LockssRepositoryStatus {
     statusServ.unregisterStatusAccessor(AUIDS_STATUS_TABLE_NAME);
     statusServ.unregisterStatusAccessor(ARTIFACTS_STATUS_TABLE_NAME);
     statusServ.unregisterOverviewAccessor(SERVICE_STATUS_TABLE_NAME);
+  }
+
+  static final String REPO_NOT_AVAILABLE = "Not available";
+
+  /** Return the text to display in place of a repository's disk usage when
+   * the repository couldn't supply it.  If the repository service said it
+   * isn't ready, this is the explanation it sent. */
+  static String getUnavailableReason(IOException e) {
+    if (e instanceof LockssRestHttpException lrhe) {
+      // Other sources of 503 don't set APPLICATION_ERROR, and their
+      // messages aren't meant for display
+      if (lrhe.getHttpStatus() == HttpStatus.SERVICE_UNAVAILABLE &&
+          lrhe.getServerErrorType() ==
+          LockssRestHttpException.ServerErrorType.APPLICATION_ERROR &&
+          !StringUtil.isNullString(lrhe.getServerErrorMessage())) {
+        return lrhe.getServerErrorMessage();
+      }
+    }
+    return REPO_NOT_AVAILABLE;
   }
 
   // Base class
@@ -154,13 +175,17 @@ public class LockssRepositoryStatus {
       List rows = new ArrayList();
       for (RepoSpec rs : repoMgr.getAllRepoSpecs()) {
 	LockssRepository repo = rs.getRepository();
-	PlatformUtil.DF repoDf = repoMgr.getRepositoryDF(rs.getSpec());
         Map row = new HashMap();
-        if (repoDf != null) {
+        boolean isAvailable = true;
+        try {
+          PlatformUtil.DF repoDf = repoMgr.fetchRepositoryDF(rs.getSpec());
           row.put("size", StringUtil.sizeKBToString(repoDf.getSize()));
           row.put("free", StringUtil.sizeKBToString(repoDf.getAvail()));
           row.put("full", repoDf.getPercentString());
-          repoDf = null;
+        } catch (IOException e) {
+          log.warning("Couldn't get repository disk usage: " + e.getMessage());
+          isAvailable = false;
+          row.put("size", getUnavailableReason(e));
         }
         row.put("type", rs.getType());
         if (!StringUtil.isNullString(rs.getPath())) {
@@ -176,13 +201,15 @@ public class LockssRepositoryStatus {
                 new StatusTable.Reference(ns,
                                           AUIDS_STATUS_TABLE_NAME,
                                           rsn.getSpec()));
-        try {
-          row.put("aus",
-                  new StatusTable.Reference(IterableUtils.size(repo.getAuIds(ns)),
-                                            AUIDS_STATUS_TABLE_NAME,
-                                            rsn.getSpec()));
-        } catch (IOException e) {
-          log.warning("Couldn't get AU count", e);
+        if (isAvailable) {
+          try {
+            row.put("aus",
+                    new StatusTable.Reference(IterableUtils.size(repo.getAuIds(ns)),
+                                              AUIDS_STATUS_TABLE_NAME,
+                                              rsn.getSpec()));
+          } catch (IOException e) {
+            log.warning("Couldn't get AU count", e);
+          }
         }
         rows.add(row);
       }
@@ -587,18 +614,16 @@ public class LockssRepositoryStatus {
     }
 
     public Object getOverview(String tableName, BitSet options) {
-      Map<String,PlatformUtil.DF> repos = repoMgr.getRepositoryDFMap();
+      List<String> repos = repoMgr.getRepositoryUrlList();
       List res = new ArrayList();
       if (repos.size() == 1) {
 	res.add("Repository: ");
       } else {
 	res.add(repos.size() + " Repositories: ");
       }
-      for (Iterator<Map.Entry<String,PlatformUtil.DF>> iter =
-	     repos.entrySet().iterator();
-	   iter.hasNext(); ) {
-	PlatformUtil.DF df = iter.next().getValue();
-	if (df != null) {
+      for (Iterator<String> iter = repos.iterator(); iter.hasNext(); ) {
+	try {
+	  PlatformUtil.DF df = repoMgr.fetchRepositoryDF(iter.next());
 	  StringBuilder sb = new StringBuilder();
 	  sb.append(StringUtil.sizeKBToString(df.getSize()));
 	  sb.append(" (");
@@ -615,8 +640,9 @@ public class LockssRepositoryStatus {
 	      .setColor(Constants.COLOR_ORANGE);
 	  }
 	  res.add(s);
-	} else {
-	  res.add("???");
+	} catch (IOException e) {
+	  log.warning("Couldn't get repository disk usage: " + e.getMessage());
+	  res.add(getUnavailableReason(e));
 	}
 	if (iter.hasNext()) {
 	  res.add(", ");

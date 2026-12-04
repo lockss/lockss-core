@@ -247,7 +247,7 @@ public class DisplayContentStatus extends BaseDaemonStatus {
     addJavaScript(page);
 
     if (!pluginMgr.areAusStartedOrStartOnDemand()) {
-      page.add(ServletUtil.notStartedWarning());
+      page.add(ServletUtil.notStartedWarning(getLockssDaemon()));
     }
 
     // After resp.getWriter() has been called, throwing an exception will

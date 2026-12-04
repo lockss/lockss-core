@@ -1226,10 +1226,13 @@ public abstract class LockssServlet extends HttpServlet
   /** Display "The cache isn't ready yet, come back later"
    */
   protected void displayNotStarted() throws IOException {
-    displayWarningInLieuOfPage("This LOCKSS box is still starting.  Please "
+    String reason = ServletUtil.repoNotReadySentence(getLockssDaemon());
+    displayWarningInLieuOfPage("This LOCKSS box is still starting.  "
+			       + reason
+			       + "Please "
 			       + srvLink(myServletDescr(), "try again",
 					 getParamsAsProps())
-			       + " in a moment.");
+			       + (reason.isEmpty() ? " in a moment." : " later."));
     resp.setStatus(HttpResponse.__503_Service_Unavailable);
   }
 

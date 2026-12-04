@@ -126,6 +126,11 @@ public class SQLArtifactIndex extends AbstractArtifactIndex {
     return idxdb != null;
   }
 
+  @Override
+  public boolean isUpgrading() {
+    return SQLArtifactIndexDbManager.isUpgrading();
+  }
+
   /**
    * Sets the policy used to resolve two artifacts claiming the same
    * (namespace, AUID, URL, version) during a reindex. Pushed in from the

@@ -2029,10 +2029,48 @@ public class ServletUtil {
     return blk;
   }
 
+  /** Return the repository service's explanation of why it isn't ready, or
+   * null if it's ready or hasn't supplied one.  Uses the result of the most
+   * recent status probe; doesn't contact the service. */
+  static String getRepoNotReadyReason(LockssDaemon daemon) {
+    try {
+      RestServicesManager svcsMgr =
+        daemon.getManagerByType(RestServicesManager.class);
+      RestServicesManager.ServiceStatus stat =
+        svcsMgr.getServiceStatus(daemon.getServiceBinding(ServiceDescr.SVC_REPO));
+      if (stat != null && !stat.isReady() && stat.getApiStatus() != null) {
+        return stat.getApiStatus().getReason();
+      }
+    } catch (IllegalArgumentException | IllegalStateException e) {
+      // No RestServicesManager or no service bindings
+      log.debug2("Can't get repository service status", e);
+    }
+    return null;
+  }
+
+  /** Return the repository service's explanation of why it isn't ready as
+   * an HTML sentence with trailing space, or an empty string if there is
+   * none. */
+  static String repoNotReadySentence(LockssDaemon daemon) {
+    String reason = getRepoNotReadyReason(daemon);
+    return StringUtil.isNullString(reason)
+      ? "" : HtmlUtil.htmlEncode(reason) + ".  ";
+  }
+
   public static Element notStartedWarning() {
+    return notStartedWarning("");
+  }
+
+  /** Include the reason the repository service isn't ready, if known */
+  public static Element notStartedWarning(LockssDaemon daemon) {
+    return notStartedWarning(repoNotReadySentence(daemon));
+  }
+
+  private static Element notStartedWarning(String reasonSentence) {
     Composite warning = new Composite();
     warning.add("<center><font color=red size=+1>");
-    warning.add("This LOCKSS box is still starting.  Table contents may be incomplete.");
+    warning.add("This LOCKSS box is still starting.  " + reasonSentence +
+                "Table contents may be incomplete.");
     warning.add("</font></center><br>");
     return warning;
   }
@@ -2116,7 +2154,7 @@ public class ServletUtil {
     if (!pluginMgr.areAusStartedOrStartOnDemand()) {
       tbl.newRow();
       tbl.newCell("align=\"center\" colspan=\"3\"");
-      tbl.add(ServletUtil.notStartedWarning());
+      tbl.add(ServletUtil.notStartedWarning(pluginMgr.getDaemon()));
     }
     tbl.newRow();
     tbl.addHeading("Archival Unit", "align=left");

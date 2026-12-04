@@ -110,6 +110,25 @@ public class BaseLockssRepository implements LockssRepository, JmsFactorySource 
   protected ScheduledExecutorService scheduledExecutor =
       Executors.newSingleThreadScheduledExecutor();
 
+  // Explanations of why the repository isn't ready.  These are displayed to
+  // users.
+  static final String REASON_STARTING = "Repository is starting";
+  static final String REASON_UPGRADING_STORE =
+      "Upgrading repository data store; this may take a long time";
+  static final String REASON_UPGRADING_INDEX =
+      "Upgrading repository index; this may take a long time";
+  static final String REASON_REINDEXING =
+      "Reindexing artifacts; this may take a long time";
+  static final String REASON_REINDEXING_AUS =
+      "Reindexing selected AUs; this may take a long time";
+  static final String REASON_INIT_FAILED =
+      "Repository failed to start; see the repository service log";
+
+  /**
+   * What {@link #initRepository()} is currently doing, or null once it has finished.
+   */
+  private volatile String notReadyReason = REASON_STARTING;
+
   private static final BuildInfo BUILD_INFO = BuildInfo.getBuildInfoFor("lockss-core")
       .orElseThrow(() -> new IllegalStateException("Could not determine LOCKSS repository version"));
 
@@ -210,6 +229,7 @@ public class BaseLockssRepository implements LockssRepository, JmsFactorySource 
    */
   public ReindexResult reindexArtifacts() throws IOException {
     log.info("Reindexing artifacts");
+    notReadyReason = REASON_REINDEXING;
 
     // (Re)enter reindexing state
     Path reindexingStateFilePath = getRepositoryStateDirPath()
@@ -274,6 +294,8 @@ public class BaseLockssRepository implements LockssRepository, JmsFactorySource 
                 listPath, store.getClass().getName());
       return null;
     }
+
+    notReadyReason = REASON_REINDEXING_AUS;
 
     List<String> auids = readAuidsToReindex(listPath);
 
@@ -396,13 +418,20 @@ public class BaseLockssRepository implements LockssRepository, JmsFactorySource 
       store.init();
 
       updateDatastoreIfNeeded();
+      notReadyReason = REASON_STARTING;
       updateIndexIfNeeded();
+      notReadyReason = REASON_STARTING;
 
       // Start the components
       index.start();
       store.start();
+      notReadyReason = null;
     } catch (InterruptedException e) {
+      notReadyReason = REASON_INIT_FAILED;
       throw new IllegalStateException("Interrupted while waiting for LOCKSS daemon", e);
+    } catch (IOException | RuntimeException | Error e) {
+      notReadyReason = REASON_INIT_FAILED;
+      throw e;
     }
   }
 
@@ -411,6 +440,8 @@ public class BaseLockssRepository implements LockssRepository, JmsFactorySource 
     ArtifactDataStoreVersion targetVersion = store.getDataStoreTargetVersion();
 
     if (!onDiskVersion.equals(targetVersion)) {
+      notReadyReason = REASON_UPGRADING_STORE;
+
       if (onDiskVersion == ArtifactDataStoreVersion.UNKNOWN) {
         log.debug("Initializing data store for the first time");
         ((WarcArtifactDataStore)store).updateDatastoreToVersion(0, targetVersion.getDatastoreVersion());
@@ -552,6 +583,23 @@ public class BaseLockssRepository implements LockssRepository, JmsFactorySource 
   @Override
   public boolean isReady() {
     return store.isReady() && index.isReady();
+  }
+
+  /**
+   * Returns an explanation, suitable for display to users, of why this repository
+   * isn't ready.
+   *
+   * @return A {@link String} containing the reason, or {@code null} if the repository
+   *         is ready or the reason isn't known.
+   */
+  public String getNotReadyReason() {
+    if (isReady()) {
+      return null;
+    }
+
+    // The index may upgrade its database while the service is starting, before
+    // initRepository() does anything
+    return index.isUpgrading() ? REASON_UPGRADING_INDEX : notReadyReason;
   }
 
   @Override

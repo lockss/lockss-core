@@ -43,6 +43,10 @@ import org.lockss.state.*;
 import org.lockss.util.*;
 import org.lockss.plugin.*;
 import org.lockss.daemon.*;
+import org.lockss.app.*;
+import org.lockss.util.rest.status.ApiStatus;
+
+import static org.mockito.Mockito.*;
 
 /**
  * Test class for org.lockss.servlet.ServletUtil
@@ -138,6 +142,39 @@ public class TestServletUtil extends LockssTestCase {
     Pattern pat =
       RegexpUtil.uncheckedCompile(pats, Perl5Compiler.MULTILINE_MASK);
     assertMatchesRE(pat, s);
+  }
+
+  private String notStartedWarning(ApiStatus repoStatus) throws Exception {
+    RestServicesManager svcsMgr = mock(RestServicesManager.class);
+    ServiceBinding binding = new ServiceBinding("localhost", 1, 2);
+    when(svcsMgr.getServiceStatus(binding))
+      .thenReturn(new RestServicesManager.ServiceStatus(ServiceDescr.SVC_REPO,
+                                                        binding, repoStatus));
+
+    LockssDaemon daemon = mock(LockssDaemon.class);
+    when(daemon.getManagerByType(RestServicesManager.class))
+      .thenReturn(svcsMgr);
+    when(daemon.getServiceBinding(ServiceDescr.SVC_REPO)).thenReturn(binding);
+
+    StringWriter sw = new StringWriter();
+    ServletUtil.notStartedWarning(daemon).write(sw);
+    return sw.toString();
+  }
+
+  public void testNotStartedWarning() throws Exception {
+    String noReason = "This LOCKSS box is still starting.  " +
+      "Table contents may be incomplete.";
+
+    assertMatchesRE(noReason, notStartedWarning(new ApiStatus()));
+    assertMatchesRE("This LOCKSS box is still starting.  " +
+                    "Reindexing &lt;artifacts&gt;.  " +
+                    "Table contents may be incomplete.",
+                    notStartedWarning(new ApiStatus()
+                                      .setReason("Reindexing <artifacts>")));
+    // Reason is ignored if the service is ready
+    assertMatchesRE(noReason,
+                    notStartedWarning(new ApiStatus().setReady(true)
+                                      .setReason("Reindexing")));
   }
 
   public void testGetContentOriginalFilename() {

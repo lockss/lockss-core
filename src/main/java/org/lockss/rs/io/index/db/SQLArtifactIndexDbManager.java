@@ -283,6 +283,27 @@ public class SQLArtifactIndexDbManager extends DbManager implements Configurable
     return super.getDbManagerSql();
   }
 
+  // Static because the index needs it while the daemon is still starting, when
+  // looking up this manager may block
+  private static volatile boolean isUpgrading = false;
+
+  /** Return true while the database is being upgraded to a newer version. */
+  public static boolean isUpgrading() {
+    return isUpgrading;
+  }
+
+  @Override
+  protected int updateDatabase(Connection conn, int existingDatabaseVersion,
+      int finalDatabaseVersion) throws DbException {
+    isUpgrading = true;
+    try {
+      return super.updateDatabase(conn, existingDatabaseVersion,
+          finalDatabaseVersion);
+    } finally {
+      isUpgrading = false;
+    }
+  }
+
   @Override
   protected void updateDatabaseToVersion(Connection conn, int databaseVersion)
       throws SQLException {

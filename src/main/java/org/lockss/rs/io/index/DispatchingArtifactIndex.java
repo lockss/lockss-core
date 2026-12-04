@@ -145,6 +145,11 @@ public class DispatchingArtifactIndex extends AbstractArtifactIndex {
   }
 
   @Override
+  public boolean isUpgrading() {
+    return masterIndex.isUpgrading();
+  }
+
+  @Override
   public void acquireVersionLock(ArtifactIdentifier.ArtifactStem stem)
       throws IOException {
     findIndexHolding(stem).acquireVersionLock(stem);

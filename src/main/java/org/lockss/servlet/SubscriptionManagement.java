@@ -322,7 +322,7 @@ public class SubscriptionManagement extends LockssServlet {
     if (log.isDebug3()) log.debug3(DEBUG_HEADER + "pluginMgr.areAusStarted() = "
 	+ pluginManager.areAusStarted());
     if (!pluginManager.areAusStarted()) {
-      page.add(ServletUtil.notStartedWarning());
+      page.add(ServletUtil.notStartedWarning(getLockssDaemon()));
     }
 
     ServletUtil.layoutExplanationBlock(page,
@@ -1756,7 +1756,7 @@ public class SubscriptionManagement extends LockssServlet {
     if (log.isDebug3()) log.debug3(DEBUG_HEADER + "pluginMgr.areAusStarted() = "
 	+ pluginManager.areAusStarted());
     if (!pluginManager.areAusStarted()) {
-      page.add(ServletUtil.notStartedWarning());
+      page.add(ServletUtil.notStartedWarning(getLockssDaemon()));
     }
 
     ServletUtil.layoutExplanationBlock(page,
