@@ -1421,7 +1421,7 @@ public class CrawlManagerImpl extends BaseLockssDaemonManager
           new RestCrawlerClient(crawlerServiceBinding.getRestStem(),serviceUser,servicePassword);
         CrawlJob crawlJob = client.callCrawl(desc);
         if (crawlJob == null || crawlJob.getJobStatus() == null) {
-          logger.error("Attempt to schedule plugin crawl for " + au.getName() + " failed. null result.");
+          logger.error("Attempt to schedule crawl for " + au.getName() + " failed. null result.");
           return false;
         }
         JobStatus.StatusCodeEnum statusCode = crawlJob.getJobStatus().getStatusCode();
@@ -1429,15 +1429,15 @@ public class CrawlManagerImpl extends BaseLockssDaemonManager
           case QUEUED:
           case SUCCESSFUL:
           case ACTIVE:
-            logger.debug2("Registry Au crawl request for "+ au.getName() + " successfully submitted.");
+            logger.debug2("Crawl request for "+ au.getName() + " successfully submitted.");
             break;
           default:
-            logger.error("Registry Au crawl request for " + au.getName() + " failed: " + statusCode);
+            logger.error("Crawl request for " + au.getName() + " failed: " + statusCode);
             return false;
         }
         return true;
       } catch (Exception e) {
-        logger.error("Cannot schedule plugin registries crawl for " + au.getName(), e);
+        logger.error("Cannot schedule crawl for " + au.getName(), e);
       }
     }
     return false;
