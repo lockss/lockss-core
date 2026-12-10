@@ -32,6 +32,7 @@ POSSIBILITY OF SUCH DAMAGE.
 package org.lockss.rs.io.index.db;
 
 import org.lockss.app.ConfigurableManager;
+import org.lockss.config.ConfigManager;
 import org.lockss.config.Configuration;
 import org.lockss.db.DbException;
 import org.lockss.db.DbManager;
@@ -178,7 +179,7 @@ public class SQLArtifactIndexDbManager extends DbManager implements Configurable
    * Sets up update versions.
    */
   private void setUpVersions() {
-    targetDatabaseVersion = 4;
+    targetDatabaseVersion = 7;
     asynchronousUpdates = new int[] {};
   }
 
@@ -188,6 +189,21 @@ public class SQLArtifactIndexDbManager extends DbManager implements Configurable
 
     setDbManagerSql(idxDbManagerSql);
     super.startService();
+  }
+
+  /**
+   * The artifact index does heavy bulk INSERT through
+   * {@link SQLArtifactIndexManagerSql#addArtifacts}, which uses JDBC batching.
+   * On PostgreSQL, {@code reWriteBatchedInserts=true} lets pgjdbc collapse each
+   * {@code executeBatch} round into a single multi-VALUES INSERT. The property
+   * is pgjdbc-specific and should be ignored by other drivers (e.g. Derby). It
+   * should be safe to apply here unconditionally.
+   */
+  @Override
+  protected Configuration getDefaultDbcpConnectionProperties() {
+    Configuration props = ConfigManager.newConfiguration();
+    props.put("reWriteBatchedInserts", "true");
+    return props;
   }
 
   /**
@@ -281,6 +297,12 @@ public class SQLArtifactIndexDbManager extends DbManager implements Configurable
       idxDbManagerSql.updateDatabaseFrom2To3(conn);
     } else if (databaseVersion == 4) {
       idxDbManagerSql.updateDatabaseFrom3To4(conn);
+    } else if (databaseVersion == 5) {
+      idxDbManagerSql.updateDatabaseFrom4To5(conn);
+    } else if (databaseVersion == 6) {
+      idxDbManagerSql.updateDatabaseFrom5To6(conn);
+    } else if (databaseVersion == 7) {
+      idxDbManagerSql.updateDatabaseFrom6To7(conn);
     } else {
       throw new RuntimeException("Non-existent method to update the database "
           + "to version " + databaseVersion + ".");

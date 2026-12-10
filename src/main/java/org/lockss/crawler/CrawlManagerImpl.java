@@ -249,6 +249,10 @@ public class CrawlManagerImpl extends BaseLockssDaemonManager
       ODC_PREFIX + "favorUnsharedRateThreads";
   static final int DEFAULT_FAVOR_UNSHARED_RATE_THREADS = 1;
 
+  public static final String PARAM_CRAWL_RATE_MULTIPLIER =
+    PREFIX + "crawlRateMultiplier";
+  public static final double DEFAULT_CRAWL_RATE_MULTIPLIER =
+    RateLimiter.NO_MULTIPLIER;
 
   enum CrawlOrder {CrawlDate, CreationDate}
 
@@ -617,6 +621,9 @@ public class CrawlManagerImpl extends BaseLockssDaemonManager
       paramFavorUnsharedRateThreads =
           config.getInt(PARAM_FAVOR_UNSHARED_RATE_THREADS,
               DEFAULT_FAVOR_UNSHARED_RATE_THREADS);
+
+      paramCrawlRateMultiplier = config.getDouble(PARAM_CRAWL_RATE_MULTIPLIER,
+                                                  DEFAULT_CRAWL_RATE_MULTIPLIER);
 
       paramCrawlOrder = (CrawlOrder) config.getEnum(CrawlOrder.class,
           PARAM_CRAWL_ORDER,
@@ -996,12 +1003,16 @@ public class CrawlManagerImpl extends BaseLockssDaemonManager
         throw new IllegalStateException("No crl available for: " + crawler
             + " in pool: " + poolKey);
       }
+      // CrawlRateLimiters can live for a long time in pools.  Ensure
+      // the multiplier value is up to date each time hand one out
+      res.setMultiplier(paramCrawlRateMultiplier);
       return res;
     }
   }
 
   protected CrawlRateLimiter newCrawlRateLimiter(ArchivalUnit au) {
-    return CrawlRateLimiter.Util.forAu(au);
+    return CrawlRateLimiter.Util.forAu(au)
+      .setMultiplier(paramCrawlRateMultiplier);
   }
 
   protected String getPoolKey(ArchivalUnit au) {
@@ -1410,7 +1421,7 @@ public class CrawlManagerImpl extends BaseLockssDaemonManager
           new RestCrawlerClient(crawlerServiceBinding.getRestStem(),serviceUser,servicePassword);
         CrawlJob crawlJob = client.callCrawl(desc);
         if (crawlJob == null || crawlJob.getJobStatus() == null) {
-          logger.error("Attempt to schedule plugin crawl for " + au.getName() + " failed. null result.");
+          logger.error("Attempt to schedule crawl for " + au.getName() + " failed. null result.");
           return false;
         }
         JobStatus.StatusCodeEnum statusCode = crawlJob.getJobStatus().getStatusCode();
@@ -1418,15 +1429,15 @@ public class CrawlManagerImpl extends BaseLockssDaemonManager
           case QUEUED:
           case SUCCESSFUL:
           case ACTIVE:
-            logger.debug2("Registry Au crawl request for "+ au.getName() + " successfully submitted.");
+            logger.debug2("Crawl request for "+ au.getName() + " successfully submitted.");
             break;
           default:
-            logger.error("Registry Au crawl request for " + au.getName() + " failed: " + statusCode);
+            logger.error("Crawl request for " + au.getName() + " failed: " + statusCode);
             return false;
         }
         return true;
       } catch (Exception e) {
-        logger.error("Cannot schedule plugin registries crawl for " + au.getName(), e);
+        logger.error("Cannot schedule crawl for " + au.getName(), e);
       }
     }
     return false;
@@ -1995,6 +2006,7 @@ public class CrawlManagerImpl extends BaseLockssDaemonManager
   int paramUnsharedQueueMax = DEFAULT_UNSHARED_QUEUE_MAX;
   int paramSharedQueueMax = DEFAULT_SHARED_QUEUE_MAX;
   int paramFavorUnsharedRateThreads = DEFAULT_FAVOR_UNSHARED_RATE_THREADS;
+  double paramCrawlRateMultiplier = DEFAULT_CRAWL_RATE_MULTIPLIER;
   CrawlOrder paramCrawlOrder = DEFAULT_CRAWL_ORDER;
 
   Deadline timeToRebuildCrawlQueue = Deadline.in(0);
@@ -2229,11 +2241,17 @@ public class CrawlManagerImpl extends BaseLockssDaemonManager
       // If already time to run ensure queue gets rebuilt
       forceQueueRebuild();
     } else {
-      // Don't push forward if already expired.
-      if (!timeToRebuildCrawlQueue.expired()) {
+      // Reduce the time to the next queue rebuild and the next crawl starter
+      // wakeup, but never push either further out (with a stream of new AUs
+      // during migration that could delay them indefinitely).  Each deadline
+      // is pulled forward independently so a newly-added AU is still queued
+      // promptly even when the rebuild time is already near.
+      if (timeToRebuildCrawlQueue.getRemainingTime() > paramQueueRecalcAfterNewAu) {
         timeToRebuildCrawlQueue.expireIn(paramQueueRecalcAfterNewAu);
       }
-      startOneWait.expireIn(paramQueueRecalcAfterNewAu);
+      if (startOneWait.getRemainingTime() > paramQueueRecalcAfterNewAu) {
+        startOneWait.expireIn(paramQueueRecalcAfterNewAu);
+      }
     }
   }
 

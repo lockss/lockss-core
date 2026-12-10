@@ -125,7 +125,7 @@ public class LcapRouter
         if (!StringUtil.isNullString(migrateFromVal)) {
           try {
             migrateFrom = idMgr.findPeerIdentity(migrateFromVal);
-            log.info("Forwading outgoing LCAP traffic to: " + migrateFrom);
+            log.info("Forwarding outgoing LCAP traffic to: " + migrateFrom);
           } catch (IdentityManager.MalformedIdentityKeyException e) {
             log.error("Malformed migrateFrom peer identity: " +
                       migrateFromVal);
@@ -152,7 +152,11 @@ public class LcapRouter
     // If no destination was specified in the message, set it to the
     // destination ID specified in this call
     if (msg.getDestinationId() == null) {
+      log.debug2("Null destination ID, replacing with " + id);
       msg.setDestinationId(id);
+    }
+    if (msg.getDestinationId() == null) {
+      log.warning("Null destination ID", new Throwable("Null destination ID"));
     }
     PeerMessage pm = makePeerMessage(msg);
     if (migrateFrom == null) {
